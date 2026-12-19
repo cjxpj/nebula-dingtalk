@@ -1,0 +1,1159 @@
+﻿<link rel="stylesheet" href="./style.css">
+<div class="orb a"></div>
+<div class="orb b"></div>
+<div class="shell">
+  <div class="head">
+    <div class="tabs">
+      <button class="tab active" type="button" data-tab="bots">机器人</button>
+      <button class="tab" type="button" data-tab="dics">词库</button>
+      <button class="tab" type="button" data-tab="groups">群列表</button>
+      <button class="tab" type="button" data-tab="friends">用户列表</button>
+    </div>
+    <div class="tools">
+      <div id="botSelect" class="bot-select" style="display:none" title="选择机器人">
+        <button id="botSelectBtn" class="bot-select-btn" type="button">
+          <span id="botSelectAvatar" class="bot-select-avatar"></span>
+          <span id="botSelectName" class="bot-select-name"></span>
+          <span class="bot-select-arrow">▼</span>
+        </button>
+        <div id="botSelectMenu" class="bot-select-menu"></div>
+      </div>
+      <button id="refresh" class="nb-btn" type="button">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
+        刷新
+      </button>
+      <button id="add" class="nb-btn nb-btn-primary" type="button">添加</button>
+    </div>
+  </div>
+  <div id="list" class="list"></div>
+  <div id="dicView" class="dic-wrap" style="display:none"></div>
+  <div id="groupView" class="dic-wrap" style="display:none"></div>
+  <div id="friendView" class="dic-wrap" style="display:none"></div>
+</div>
+<div id="mask" class="mask">
+  <div class="nb-dialog">
+    <h3 id="dlgTitle">编辑配置</h3>
+    <div id="modeTabs" class="dlg-tabs">
+      <button class="dtab active" type="button" data-mode="manual">手动填写</button>
+      <button class="dtab" type="button" data-mode="qr">扫码一键添加</button>
+    </div>
+    <div id="manualPane">
+      <div class="sec-title">基础信息</div>
+      <div class="grid">
+        <div class="nb-field full"><label>备注名</label><input id="f_remark" type="text" placeholder="可选，留空时显示 ClientID"></div>
+      </div>
+      <div class="sec-title">连接配置</div>
+      <div class="grid">
+        <div class="nb-field"><label>ClientID（AppKey）</label><input id="f_clientid" type="text" placeholder="请输入钉钉应用 ClientID"></div>
+        <div class="nb-field"><label>ClientSecret（AppSecret）</label><input id="f_secret" type="password" placeholder="请输入钉钉应用 ClientSecret" autocomplete="off"></div>
+        <div class="nb-field full"><label>词库</label><input id="f_dic" type="text" placeholder="例如 private/bot/dingtalk"></div>
+      </div>
+      <div class="sec-title">功能开关</div>
+      <div class="switches">
+        <div class="nb-field"><label>调试打印</label><div class="ctrl"><label class="nb-switch"><input id="f_debug" type="checkbox"><span class="track"><span class="thumb"></span><span class="txt t-on">启用</span><span class="txt t-off">关闭</span></span></label></div></div>
+      </div>
+    </div>
+    <div id="qrPane" class="qr-pane" style="display:none">
+      <div class="qr-box">
+        <canvas id="qrCanvas"></canvas>
+        <div id="qrPlaceholder" class="qr-empty">正在获取二维码…</div>
+      </div>
+      <div id="qrStatus" class="qr-status">使用手机钉钉扫码并确认，确认后自动添加机器人</div>
+      <div class="qr-actions">
+        <button id="qrRefresh" class="nb-btn nb-btn-small" type="button">重新获取二维码</button>
+      </div>
+    </div>
+    <div class="nb-dialog-foot">
+      <button id="cancel" class="nb-btn" type="button">取消</button>
+      <button id="confirm" class="nb-btn nb-btn-primary" type="button">确定</button>
+    </div>
+  </div>
+</div>
+<div id="dicMenu" class="ctx-menu" style="display:none">
+  <button class="ctx-item" type="button" data-act="dic-edit">编辑</button>
+  <button class="ctx-item danger" type="button" data-act="dic-del">删除</button>
+</div>
+<div id="toast" class="nb-toast"></div>
+<script>
+(async function () {
+  const nebula = await window.__nebulaReady
+  const api = nebula.apiPost
+  const $ = (id) => document.getElementById(id)
+  let toastTimer
+  function toast(msg, isErr) {
+    const el = $('toast')
+    el.textContent = msg
+    el.className = 'nb-toast' + (isErr ? ' err' : '')
+    el.style.display = 'block'
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => { el.style.display = 'none' }, 2500)
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+  }
+  function titleOf(inst) { return inst.remark || inst.clientid || `实例 ${inst.section}` }
+  function avatarMarkup(name) {
+    return esc((name || '?').slice(0, 1))
+  }
+  function connText(inst) {
+    if (!inst.open) return '未启用'
+    return inst.connected ? '已连接' : '未连接'
+  }
+  function connClass(inst) {
+    if (!inst.open) return ''
+    return inst.connected ? 'on' : 'warn'
+  }
+  let instances = []
+  let loadFailed = false
+  const saving = {}
+  let dialogMode = 'edit'
+  let editingSection = ''
+  let dialogOpen = false
+  let activeTab = 'bots'
+  let dicGroups = []
+  let dicLoading = false
+  let dicLoaded = false
+  let dicLoadFailed = false
+  let dicRetryTimer = null
+  let groupSections = []
+  let groupLoading = false
+  let groupLoaded = false
+  let groupLoadFailed = false
+  let groupRetryTimer = null
+  let friendSections = []
+  let friendLoading = false
+  let friendLoaded = false
+  let friendLoadFailed = false
+  let friendRetryTimer = null
+  let selectedSection = ''
+  const LIB_RETRY_MS = 20000
+  function isLibNotReadyError(e) {
+    return String(e?.message || e).includes('未知的接口类型')
+  }
+  let qrSeq = 0
+  let qrTimer = null
+  function render() {
+    syncBotSelect()
+    const list = $('list')
+    if (loadFailed) {
+      list.innerHTML = '<div class="empty"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg><span>配置加载失败，请检查后端服务是否正常运行</span></div>'
+      return
+    }
+    if (!instances.length) {
+      list.innerHTML = '<div class="empty"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="3.5"/><path d="M12 7V4.5M8.5 12.5h.01M15.5 12.5h.01M9.5 15.8h5"/></svg><span>还没有机器人呢~ 快去点击右上角「添加」吧！</span></div>'
+      return
+    }
+    list.innerHTML = instances.map((inst, idx) => {
+      const name = titleOf(inst)
+      const avatar = esc((name || '?').slice(0, 1))
+      const sub = inst.remark && inst.clientid ? `<div class="inst-sub">${esc(inst.clientid)}</div>` : ''
+      const delay = Math.min(idx, 10) * 45 + 60
+      return `<div class="inst ${inst.open ? '' : 'off'}" data-idx="${idx}" style="animation-delay:${delay}ms">
+        <div class="inst-head">
+          <div class="avatar">${avatar}</div>
+          <div class="inst-main">
+            <div class="inst-name" title="${esc(name)}">${esc(name)}</div>
+            ${sub}
+          </div>
+          <span class="status ${connClass(inst)}"><span class="dot"></span>${connText(inst)}</span>
+        </div>
+        <div class="ops">
+          <button class="nb-btn nb-btn-small" data-act="edit">编辑配置</button>
+          <button class="nb-btn nb-btn-small" data-act="sandbox">机器人测试</button>
+          <button class="nb-btn nb-btn-small nb-btn-danger" data-act="del">删除</button>
+          <label class="nb-switch"><input type="checkbox" data-act="open" ${inst.open ? 'checked' : ''}><span class="track"><span class="thumb"></span><span class="txt t-on">启用</span><span class="txt t-off">关闭</span></span></label>
+        </div>
+      </div>`
+    }).join('')
+  }
+  function dicTitle(section) {
+    const inst = instances.find((x) => x.section === section)
+    return inst ? titleOf(inst) : section
+  }
+  function syncBotSelect() {
+    const sel = $('botSelect')
+    if (!instances.some((x) => x.section === selectedSection)) {
+      selectedSection = instances.length ? instances[0].section : ''
+    }
+    const show = activeTab !== 'bots' && instances.length > 0
+    sel.style.display = show ? '' : 'none'
+    sel.classList.remove('open')
+    const cur = instances.find((x) => x.section === selectedSection)
+    const curName = cur ? titleOf(cur) : ''
+    $('botSelectAvatar').innerHTML = avatarMarkup(curName)
+    $('botSelectName').textContent = curName
+    $('botSelectMenu').innerHTML = instances.map((inst) => {
+      const name = titleOf(inst)
+      return `<div class="bot-option${inst.section === selectedSection ? ' active' : ''}" data-section="${esc(inst.section)}"><span class="bot-select-avatar">${avatarMarkup(name)}</span><span class="bot-select-name">${esc(name)}</span></div>`
+    }).join('')
+  }
+  function emptyHtml(text) {
+    return `<div class="empty"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg><span>${esc(text)}</span></div>`
+  }
+  function renderDics() {
+    syncBotSelect()
+    const box = $('dicView')
+    if (dicLoadFailed) {
+      box.innerHTML = '<div class="empty"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg><span>词库列表加载失败，请检查后端服务是否正常运行</span></div>'
+      return
+    }
+    if (!instances.length) {
+      box.innerHTML = emptyHtml('还没有机器人，请先在「机器人」标签添加')
+      return
+    }
+    if (!dicLoaded) {
+      box.innerHTML = emptyHtml('机器人库正在加载，请稍候…')
+      return
+    }
+    const g = dicGroups.find((x) => x.section === selectedSection)
+    if (!g) {
+      box.innerHTML = emptyHtml('该机器人未配置词库目录，请先在「机器人」标签编辑配置')
+      return
+    }
+    const files = g.files || []
+    const rows = files.length
+      ? files.map((f, fi) => {
+        const on = f.enabled === true || f.enabled === 'true'
+        const delay = Math.min(fi, 10) * 35 + 40
+        const fullPath = `${String(g.dic || '').replace(/[\\/]+$/, '')}/dic/${f.name}`
+        return `<div class="dic-item dic-file dic-row-menu ${on ? '' : 'off'}" data-section="${esc(g.section)}" data-file="${esc(f.name)}" data-path="${esc(fullPath)}" style="animation:rise .35s ${delay}ms cubic-bezier(.22,1,.36,1) both">
+          <span class="dic-name" title="右键编辑 / 删除（手机长按）">${esc(f.name)}</span>
+          <label class="nb-switch"><input type="checkbox" data-act="dic" data-section="${esc(g.section)}" data-file="${esc(f.name)}" ${on ? 'checked' : ''}><span class="track"><span class="thumb"></span><span class="txt t-on">启用</span><span class="txt t-off">关闭</span></span></label>
+        </div>`
+      }).join('')
+      : '<div class="dic-note">dic 目录下还没有 .n 词库文件</div>'
+    box.innerHTML = `<div class="dic-summary">
+      <span class="dic-path">${esc(g.dic || '')}</span>
+      <span class="dic-count">${files.length} 个词库</span>
+    </div>` + (files.length
+      ? `<div class="dic-file-list">${rows}</div>`
+      : '<div class="dic-note">dic 目录下还没有 .n 词库文件</div>')
+  }
+  async function loadDics(startedAt) {
+    if (dicLoading) return
+    startedAt = startedAt || Date.now()
+    dicLoading = true
+    $('refresh').classList.add('loading')
+    try {
+      const data = await api({ type: 'dingtalk_dic_list' })
+      dicLoading = false
+      dicGroups = Array.isArray(data?.groups) ? data.groups : []
+      dicLoaded = true
+      dicLoadFailed = false
+      $('refresh').classList.remove('loading')
+      renderDics()
+    } catch (e) {
+      dicLoading = false
+      if (isLibNotReadyError(e) && Date.now() - startedAt < LIB_RETRY_MS) {
+        if (dicRetryTimer) clearTimeout(dicRetryTimer)
+        dicRetryTimer = setTimeout(() => {
+          dicRetryTimer = null
+          if (activeTab === 'dics') loadDics(startedAt)
+        }, 600)
+        renderDics()
+        return
+      }
+      dicLoaded = true
+      dicLoadFailed = true
+      $('refresh').classList.remove('loading')
+      renderDics()
+      toast('获取词库列表失败：' + (e?.message || e), true)
+    }
+  }
+  function renderGroups() {
+    syncBotSelect()
+    const box = $('groupView')
+    if (groupLoadFailed) {
+      box.innerHTML = '<div class="empty"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg><span>群列表加载失败，请检查后端服务是否正常运行</span></div>'
+      return
+    }
+    if (!instances.length) {
+      box.innerHTML = emptyHtml('还没有机器人，请先在「机器人」标签添加')
+      return
+    }
+    if (!groupLoaded) {
+      box.innerHTML = emptyHtml('机器人库正在加载，请稍候…')
+      return
+    }
+    const g = groupSections.find((x) => x.section === selectedSection)
+    if (!g) {
+      box.innerHTML = emptyHtml('该机器人未配置词库目录，请先在「机器人」标签编辑配置')
+      return
+    }
+    const groups = g.groups || []
+    const defaultOn = g.default_enabled !== false && g.default_enabled !== 'false'
+    const rows = groups.length
+      ? groups.map((item, fi) => {
+        const on = item.enabled === true || item.enabled === 'true'
+        const delay = Math.min(fi, 10) * 35 + 40
+        const name = item.name || item.id
+        const sub = item.name ? `<div class="group-id" title="${esc(item.id)}">${esc(item.id)}</div>` : ''
+        return `<div class="dic-item dic-file ${on ? '' : 'off'}" style="animation:rise .35s ${delay}ms cubic-bezier(.22,1,.36,1) both">
+          <div class="group-main">
+            <div class="group-name" title="${esc(name)}">${esc(name)}</div>
+            ${sub}
+          </div>
+          <button class="nb-btn nb-btn-small nb-btn-danger" type="button" data-act="group-del" data-section="${esc(g.section)}" data-group="${esc(item.id)}">删除</button>
+          <label class="nb-switch"><input type="checkbox" data-act="group" data-section="${esc(g.section)}" data-group="${esc(item.id)}" ${on ? 'checked' : ''}><span class="track"><span class="thumb"></span><span class="txt t-on">启用</span><span class="txt t-off">关闭</span></span></label>
+        </div>`
+      }).join('')
+      : '<div class="dic-note">还没有记录到群聊，机器人收到群消息后会自动出现在这里，也可以在上方手动添加</div>'
+    box.innerHTML = `<div class="dic-summary">
+      <span class="dic-count">${groups.length} 个群</span>
+      <span class="dic-actions">
+        <button class="nb-btn nb-btn-small${defaultOn ? ' on' : ''}" type="button" data-act="group-default" data-section="${esc(g.section)}" data-enabled="true">新群默认启用</button>
+        <button class="nb-btn nb-btn-small${defaultOn ? '' : ' on'}" type="button" data-act="group-default" data-section="${esc(g.section)}" data-enabled="false">新群默认关闭</button>
+        <button class="nb-btn nb-btn-small" type="button" data-act="group-all" data-section="${esc(g.section)}" data-enabled="true" ${groups.length ? '' : 'disabled'}>一键启用</button>
+        <button class="nb-btn nb-btn-small" type="button" data-act="group-all" data-section="${esc(g.section)}" data-enabled="false" ${groups.length ? '' : 'disabled'}>一键关闭</button>
+      </span>
+    </div>
+    <div class="group-add">
+      <input type="text" class="nb-input group-input" placeholder="输入会话 ID（conversationId），自定义添加到群列表">
+      <button class="nb-btn nb-btn-small nb-btn-primary" type="button" data-act="group-add" data-section="${esc(g.section)}">添加群</button>
+    </div>` + (groups.length
+      ? `<div class="dic-file-list">${rows}</div>`
+      : rows)
+  }
+  async function loadGroups(startedAt, force = false) {
+    if (groupLoading) return
+    startedAt = startedAt || Date.now()
+    groupLoading = true
+    $('refresh').classList.add('loading')
+    try {
+      const data = await api({ type: 'dingtalk_group_list', data: force ? { force: true } : {} })
+      groupLoading = false
+      groupSections = Array.isArray(data?.sections) ? data.sections : []
+      groupLoaded = true
+      groupLoadFailed = false
+      $('refresh').classList.remove('loading')
+      renderGroups()
+    } catch (e) {
+      groupLoading = false
+      if (isLibNotReadyError(e) && Date.now() - startedAt < LIB_RETRY_MS) {
+        if (groupRetryTimer) clearTimeout(groupRetryTimer)
+        groupRetryTimer = setTimeout(() => {
+          groupRetryTimer = null
+          if (activeTab === 'groups') loadGroups(startedAt)
+        }, 600)
+        renderGroups()
+        return
+      }
+      groupLoaded = true
+      groupLoadFailed = true
+      $('refresh').classList.remove('loading')
+      renderGroups()
+      toast('获取群列表失败：' + (e?.message || e), true)
+    }
+  }
+  function renderFriends() {
+    syncBotSelect()
+    const box = $('friendView')
+    if (friendLoadFailed) {
+      box.innerHTML = '<div class="empty"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg><span>用户列表加载失败，请检查后端服务是否正常运行</span></div>'
+      return
+    }
+    if (!instances.length) {
+      box.innerHTML = emptyHtml('还没有机器人，请先在「机器人」标签添加')
+      return
+    }
+    if (!friendLoaded) {
+      box.innerHTML = emptyHtml('机器人库正在加载，请稍候…')
+      return
+    }
+    const g = friendSections.find((x) => x.section === selectedSection)
+    if (!g) {
+      box.innerHTML = emptyHtml('该机器人未配置词库目录，请先在「机器人」标签编辑配置')
+      return
+    }
+    const friends = g.users || []
+    const defaultOn = g.default_enabled !== false && g.default_enabled !== 'false'
+    const rows = friends.length
+      ? friends.map((item, fi) => {
+        const on = item.enabled === true || item.enabled === 'true'
+        const delay = Math.min(fi, 10) * 35 + 40
+        const name = item.name || item.id
+        const avatar = esc((name || '?').slice(0, 1))
+        const sub = item.name ? `<div class="group-id" title="${esc(item.id)}">${esc(item.id)}</div>` : ''
+        return `<div class="dic-item dic-file ${on ? '' : 'off'}" style="animation:rise .35s ${delay}ms cubic-bezier(.22,1,.36,1) both">
+          <div class="group-avatar">${avatar}</div>
+          <div class="group-main">
+            <div class="group-name" title="${esc(name)}">${esc(name)}</div>
+            ${sub}
+          </div>
+          <button class="nb-btn nb-btn-small nb-btn-danger" type="button" data-act="friend-del" data-section="${esc(g.section)}" data-friend="${esc(item.id)}">删除</button>
+          <label class="nb-switch"><input type="checkbox" data-act="friend" data-section="${esc(g.section)}" data-friend="${esc(item.id)}" ${on ? 'checked' : ''}><span class="track"><span class="thumb"></span><span class="txt t-on">启用</span><span class="txt t-off">关闭</span></span></label>
+        </div>`
+      }).join('')
+      : '<div class="dic-note">还没有记录到用户，机器人收到私聊消息后会自动出现在这里，也可以在上方手动添加</div>'
+    box.innerHTML = `<div class="dic-summary">
+      <span class="dic-count">${friends.length} 个用户</span>
+      <span class="dic-actions">
+        <button class="nb-btn nb-btn-small${defaultOn ? ' on' : ''}" type="button" data-act="friend-default" data-section="${esc(g.section)}" data-enabled="true">新用户默认启用</button>
+        <button class="nb-btn nb-btn-small${defaultOn ? '' : ' on'}" type="button" data-act="friend-default" data-section="${esc(g.section)}" data-enabled="false">新用户默认关闭</button>
+        <button class="nb-btn nb-btn-small" type="button" data-act="friend-all" data-section="${esc(g.section)}" data-enabled="true" ${friends.length ? '' : 'disabled'}>一键启用</button>
+        <button class="nb-btn nb-btn-small" type="button" data-act="friend-all" data-section="${esc(g.section)}" data-enabled="false" ${friends.length ? '' : 'disabled'}>一键关闭</button>
+      </span>
+    </div>
+    <div class="group-add">
+      <input type="text" class="nb-input friend-input" placeholder="输入用户 ID（staffId），手动添加到用户列表">
+      <button class="nb-btn nb-btn-small nb-btn-primary" type="button" data-act="friend-add" data-section="${esc(g.section)}">添加用户</button>
+    </div>` + (friends.length
+      ? `<div class="dic-file-list">${rows}</div>`
+      : rows)
+  }
+  async function loadFriends(startedAt, force = false) {
+    if (friendLoading) return
+    startedAt = startedAt || Date.now()
+    friendLoading = true
+    $('refresh').classList.add('loading')
+    try {
+      const data = await api({ type: 'dingtalk_user_list', data: force ? { force: true } : {} })
+      friendLoading = false
+      friendSections = Array.isArray(data?.sections) ? data.sections : []
+      friendLoaded = true
+      friendLoadFailed = false
+      $('refresh').classList.remove('loading')
+      renderFriends()
+    } catch (e) {
+      friendLoading = false
+      if (isLibNotReadyError(e) && Date.now() - startedAt < LIB_RETRY_MS) {
+        if (friendRetryTimer) clearTimeout(friendRetryTimer)
+        friendRetryTimer = setTimeout(() => {
+          friendRetryTimer = null
+          if (activeTab === 'friends') loadFriends(startedAt)
+        }, 600)
+        renderFriends()
+        return
+      }
+      friendLoaded = true
+      friendLoadFailed = true
+      $('refresh').classList.remove('loading')
+      renderFriends()
+      toast('获取用户列表失败：' + (e?.message || e), true)
+    }
+  }
+  function switchTab(tab) {
+    activeTab = tab
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab))
+    $('list').style.display = tab === 'bots' ? '' : 'none'
+    $('dicView').style.display = tab === 'dics' ? '' : 'none'
+    $('groupView').style.display = tab === 'groups' ? '' : 'none'
+    $('friendView').style.display = tab === 'friends' ? '' : 'none'
+    $('add').style.display = tab === 'bots' ? '' : 'none'
+    syncBotSelect()
+    if (tab === 'dics') loadDics()
+    else if (tab === 'groups') loadGroups()
+    else if (tab === 'friends') loadFriends()
+    else if (loadFailed) loadConfig()
+    else render()
+  }
+  function normalize(raw) {
+    const c = raw.config || raw || {}
+    return {
+      section: raw.section,
+      open: Boolean(c.open),
+      dic: c.dic || '',
+      clientid: c.clientid || '',
+      secret: c.secret || '',
+      debug: Boolean(c.debug),
+      remark: c.remark || '',
+      connected: Boolean(c.connected),
+    }
+  }
+  async function loadConfig() {
+    $('refresh').classList.add('loading')
+    try {
+      const data = await api({ type: 'get_dingtalk_list' })
+      instances = (data.instances || []).map(normalize)
+      loadFailed = false
+      render()
+    } catch (e) {
+      loadFailed = true
+      render()
+      toast('获取钉钉配置失败：' + (e?.message || e), true)
+    } finally {
+      $('refresh').classList.remove('loading')
+    }
+  }
+  async function refreshStatus() {
+    if (loadFailed || dialogOpen || activeTab !== 'bots') return
+    try {
+      const data = await api({ type: 'get_dingtalk_list' })
+      const bySection = {}
+      ;(data.instances || []).forEach((item) => { bySection[item.section] = item.config || {} })
+      let changed = false
+      instances.forEach((inst) => {
+        const c = bySection[inst.section]
+        if (c) {
+          const connected = Boolean(c.connected)
+          if (inst.connected !== connected) changed = true
+          inst.connected = connected
+        }
+      })
+      if (changed) render()
+    } catch (e) {}
+  }
+  async function saveInstance(inst, silent) {
+    if (loadFailed) return false
+    if (inst.open && !inst.clientid) { toast('ClientID 不能为空', true); return false }
+    if (inst.open && !inst.secret) { toast('ClientSecret 不能为空', true); return false }
+    const remark = (inst.remark || '').trim()
+    inst.remark = remark
+    if (remark && instances.some((i) => i !== inst && (i.remark || '').trim() === remark)) {
+      toast(`备注名 "${remark}" 已被使用`, true)
+      return false
+    }
+    saving[inst.section] = true
+    try {
+      await api({
+        type: 'save_dingtalk',
+        data: {
+          section: inst.section,
+          config: {
+            open: inst.open, dic: inst.dic, clientid: inst.clientid, secret: inst.secret,
+            debug: inst.debug, remark: inst.remark,
+          },
+        },
+      })
+      if (!silent) toast(`${titleOf(inst)} 已保存`)
+      return true
+    } catch (e) {
+      if (!silent) toast('保存失败：' + (e?.message || e), true)
+      return false
+    } finally {
+      saving[inst.section] = false
+    }
+  }
+  async function onOpenChange(inst, checked) {
+    inst.open = checked
+    const ok = await saveInstance(inst, true)
+    if (!ok) {
+      inst.open = !checked
+      render()
+      return
+    }
+    if (!checked) inst.connected = false
+    render()
+  }
+  function resetQrView() {
+    const canvas = $('qrCanvas')
+    canvas.style.display = 'none'
+    canvas.width = 1
+    canvas.height = 1
+    $('qrPlaceholder').style.display = ''
+    $('qrPlaceholder').textContent = '点击「获取二维码」开始扫码'
+    $('qrStatus').textContent = '使用手机钉钉扫码并确认，确认后自动添加机器人'
+    $('qrStatus').className = 'qr-status'
+    $('qrRefresh').textContent = '获取二维码'
+    $('qrRefresh').disabled = false
+  }
+  function stopQr(reset) {
+    qrSeq++
+    clearTimeout(qrTimer)
+    qrTimer = null
+    if (reset) resetQrView()
+  }
+  function qrFailed(msg) {
+    const canvas = $('qrCanvas')
+    canvas.style.display = 'none'
+    canvas.width = 1
+    canvas.height = 1
+    $('qrPlaceholder').style.display = ''
+    $('qrPlaceholder').textContent = '扫码暂不可用'
+    $('qrStatus').textContent = msg
+    $('qrStatus').className = 'qr-status err'
+    $('qrRefresh').textContent = '重新获取二维码'
+    $('qrRefresh').disabled = false
+  }
+  function drawQr(matrix) {
+    const rows = Array.isArray(matrix?.['模块']) ? matrix['模块'] : (Array.isArray(matrix?.modules) ? matrix.modules : [])
+    const size = Number(matrix?.['大小'] ?? matrix?.size) || rows.length
+    if (!size || !rows.length) throw new Error('二维码矩阵无效')
+    const quiet = 4
+    const n = size + quiet * 2
+    const canvas = $('qrCanvas')
+    canvas.width = n
+    canvas.height = n
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, n, n)
+    ctx.fillStyle = '#000000'
+    for (let y = 0; y < rows.length; y++) {
+      const row = String(rows[y] || '')
+      for (let x = 0; x < row.length && x < size; x++) {
+        if (row[x] === '1') ctx.fillRect(x + quiet, y + quiet, 1, 1)
+      }
+    }
+  }
+  async function startQr() {
+    stopQr(false)
+    const seq = qrSeq
+    const canvas = $('qrCanvas')
+    canvas.style.display = 'none'
+    canvas.width = 1
+    canvas.height = 1
+    $('qrPlaceholder').style.display = ''
+    $('qrPlaceholder').textContent = '正在获取二维码…'
+    $('qrStatus').textContent = ''
+    $('qrStatus').className = 'qr-status'
+    $('qrRefresh').textContent = '获取中…'
+    $('qrRefresh').disabled = true
+    try {
+      const data = await api({ type: 'dingtalk_qr_create' })
+      if (seq !== qrSeq || !dialogOpen) return
+      const deviceCode = data?.device_code
+      if (!deviceCode || !data?.matrix) throw new Error('二维码数据不完整')
+      drawQr(data.matrix)
+      canvas.style.display = 'block'
+      $('qrPlaceholder').style.display = 'none'
+      $('qrStatus').textContent = '请使用手机钉钉扫描二维码，并在钉钉页面上创建或绑定机器人'
+      $('qrRefresh').textContent = '重新获取二维码'
+      $('qrRefresh').disabled = false
+      const interval = Math.max(1000, Number(data.interval) || 3000)
+      scheduleQrPoll(seq, String(deviceCode), interval)
+    } catch (e) {
+      if (seq !== qrSeq) return
+      $('qrPlaceholder').textContent = '获取二维码失败'
+      $('qrStatus').textContent = e?.message || String(e)
+      $('qrStatus').className = 'qr-status err'
+      $('qrRefresh').textContent = '重试'
+      $('qrRefresh').disabled = false
+      toast('获取二维码失败：' + (e?.message || e), true)
+    }
+  }
+  function scheduleQrPoll(seq, deviceCode, interval) {
+    clearTimeout(qrTimer)
+    qrTimer = setTimeout(async () => {
+      if (seq !== qrSeq || !dialogOpen) return
+      try {
+        const data = await api({ type: 'dingtalk_qr_poll', data: { device_code: deviceCode } }, { noRetry: true })
+        if (seq !== qrSeq || !dialogOpen) return
+        if (data?.state === 'created') {
+          const clientId = String(data.client_id || '')
+          const secret = String(data.client_secret || '')
+          stopQr(false)
+          if (!clientId || !secret) {
+            qrFailed('扫码成功但未返回完整凭证，请重试')
+            return
+          }
+          $('f_clientid').value = clientId
+          $('f_secret').value = secret
+          $('qrCanvas').style.display = 'none'
+          $('qrPlaceholder').style.display = ''
+          $('qrPlaceholder').textContent = '扫描成功'
+          $('qrStatus').textContent = '创建成功，正在添加机器人…'
+          $('qrStatus').className = 'qr-status ok'
+          $('qrRefresh').disabled = true
+          await addScannedInstance()
+        } else if (data?.state === 'expired') {
+          stopQr(false)
+          qrFailed('二维码已过期，请点击「重新获取二维码」')
+        } else {
+          scheduleQrPoll(seq, deviceCode, interval)
+        }
+      } catch (e) {
+        if (seq !== qrSeq || !dialogOpen) return
+        stopQr(false)
+        qrFailed('查询扫码结果失败：' + (e?.message || e))
+      }
+    }, interval)
+  }
+  async function addScannedInstance() {
+    const f = readDialog()
+    if (f.remark && instances.some((i) => (i.remark || '').trim() === f.remark)) {
+      qrFailed(`备注名 "${f.remark}" 已被使用`)
+      return
+    }
+    try {
+      await createInstance(f, '已扫码添加并自动启用', true)
+      closeDialog()
+    } catch (e) {
+      stopQr(false)
+      qrFailed('添加实例失败：' + (e?.message || e))
+      toast('添加实例失败：' + (e?.message || e), true)
+    }
+  }
+  function setDialogPane(mode) {
+    document.querySelectorAll('.dtab').forEach((t) => t.classList.toggle('active', t.dataset.mode === mode))
+    $('manualPane').style.display = mode === 'manual' ? '' : 'none'
+    $('qrPane').style.display = mode === 'qr' ? '' : 'none'
+    $('confirm').style.display = mode === 'manual' ? '' : 'none'
+    if (mode === 'qr') startQr()
+    else stopQr(true)
+  }
+  function openDialog(mode, inst) {
+    dialogMode = mode
+    dialogOpen = true
+    editingSection = inst ? inst.section : ''
+    stopQr(true)
+    $('dlgTitle').textContent = mode === 'add' ? '添加' : `编辑配置 - ${inst ? titleOf(inst) : ''}`
+    const f = inst || { dic: '', clientid: '', secret: '', debug: false, remark: '' }
+    $('f_remark').value = f.remark || ''
+    $('f_clientid').value = f.clientid || ''
+    $('f_secret').value = f.secret || ''
+    $('f_dic').value = f.dic || ''
+    $('f_debug').checked = Boolean(f.debug)
+    const isAdd = mode === 'add'
+    $('modeTabs').classList.toggle('show', isAdd)
+    document.querySelectorAll('.dtab').forEach((t) => t.classList.toggle('active', t.dataset.mode === 'manual'))
+    $('manualPane').style.display = ''
+    $('qrPane').style.display = 'none'
+    $('confirm').style.display = ''
+    $('mask').classList.add('show')
+  }
+  function closeDialog() {
+    dialogOpen = false
+    stopQr(true)
+    $('mask').classList.remove('show')
+  }
+  function readDialog() {
+    return {
+      remark: $('f_remark').value.trim(),
+      clientid: $('f_clientid').value,
+      secret: $('f_secret').value,
+      dic: $('f_dic').value,
+      debug: $('f_debug').checked,
+    }
+  }
+  async function createInstance(f, okMsg, open = false) {
+    const data = await api({ type: 'add_dingtalk' })
+    const section = data.section
+    await api({
+      type: 'save_dingtalk',
+      data: {
+        section,
+        config: {
+          open, dic: f.dic, clientid: f.clientid, secret: f.secret,
+          debug: f.debug, remark: f.remark,
+        },
+      },
+    })
+    instances.push({ section, open, ...f, connected: false })
+    render()
+    toast(okMsg || '新实例已添加')
+  }
+  async function confirmDialog() {
+    const f = readDialog()
+    if (f.remark && instances.some((i) => (dialogMode === 'add' || i.section !== editingSection) && (i.remark || '').trim() === f.remark)) {
+      toast(`备注名 "${f.remark}" 已被使用`, true)
+      return
+    }
+    const btn = $('confirm')
+    btn.disabled = true
+    try {
+      if (dialogMode === 'add') {
+        await createInstance(f, '新实例已添加')
+      } else {
+        const inst = instances.find((x) => x.section === editingSection)
+        if (!inst) return closeDialog()
+        Object.assign(inst, f)
+        const ok = await saveInstance(inst, false)
+        if (!ok) return
+        if (!inst.open) inst.connected = false
+        render()
+      }
+      closeDialog()
+    } catch (e) {
+      toast((dialogMode === 'add' ? '添加实例失败：' : '保存失败：') + (e?.message || e), true)
+    } finally {
+      btn.disabled = false
+    }
+  }
+  $('list').onclick = async (ev) => {
+    const card = ev.target.closest('.inst')
+    if (!card) return
+    const idx = Number(card.dataset.idx)
+    const inst = instances[idx]
+    const act = ev.target.dataset.act
+    if (act === 'edit') openDialog('edit', inst)
+    else if (act === 'sandbox') {
+      const dic = (inst.dic || '').trim()
+      if (!dic) return toast('请先填写词库路径', true)
+      if (nebula.openSandbox) nebula.openSandbox({ section: inst.section, dic, bot_name: inst.remark || inst.clientid || '', remark: inst.remark || '', appid: inst.clientid || '' }, 'dingtalk')
+    } else if (act === 'del') {
+      if (!confirm(`确定删除「${titleOf(inst)}」？`)) return
+      try {
+        await api({ type: 'del_dingtalk', data: { section: inst.section } })
+        instances.splice(idx, 1)
+        render()
+        toast('已删除')
+        if (!instances.length) loadConfig()
+      } catch (e) {
+        toast('删除失败：' + (e?.message || e), true)
+      }
+    }
+  }
+  $('list').onchange = (ev) => {
+    if (ev.target.dataset.act !== 'open') return
+    const card = ev.target.closest('.inst')
+    if (!card) return
+    const inst = instances[Number(card.dataset.idx)]
+    onOpenChange(inst, ev.target.checked)
+  }
+  $('add').onclick = () => {
+    let max = 0
+    instances.forEach((inst) => {
+      const m = /^钉钉(\d*)$/.exec(inst.section || '')
+      if (!m) return
+      const n = m[1] ? Number(m[1]) : 1
+      if (n > max) max = n
+    })
+    const suffix = max + 1 === 1 ? '' : String(max + 1)
+    openDialog('add', { dic: `private/bot/dingtalk${suffix}` })
+  }
+  let dicMenuTarget = null
+  let pressTimer = null
+  let pressStart = null
+  let pressOpenedAt = 0
+  function closeDicMenu() {
+    $('dicMenu').style.display = 'none'
+    dicMenuTarget = null
+  }
+  function openDicMenu(x, y, section, file, path) {
+    dicMenuTarget = { section, file, path }
+    const menu = $('dicMenu')
+    menu.style.display = 'block'
+    const w = menu.offsetWidth
+    const h = menu.offsetHeight
+    menu.style.left = Math.max(4, Math.min(x, window.innerWidth - w - 4)) + 'px'
+    menu.style.top = Math.max(4, Math.min(y, window.innerHeight - h - 4)) + 'px'
+  }
+  function clearDicPress() {
+    if (pressTimer) clearTimeout(pressTimer)
+    pressTimer = null
+    pressStart = null
+  }
+  function dicTargetOf(el) {
+    const item = el && el.closest ? el.closest('.dic-row-menu') : null
+    if (!item) return null
+    return { section: item.dataset.section, file: item.dataset.file, path: item.dataset.path }
+  }
+  async function deleteDic(t) {
+    if (!confirm(`确定删除词库「${t.file}」？此操作不可恢复。`)) return
+    try {
+      await api({ type: 'dingtalk_dic_delete', data: { section: t.section, file: t.file } })
+      const group = dicGroups.find((g) => g.section === t.section)
+      if (group) {
+        group.files = (group.files || []).filter((f) => f.name !== t.file)
+        renderDics()
+      }
+      toast(`词库 ${t.file} 已删除`)
+    } catch (e) {
+      toast('删除失败：' + (e?.message || e), true)
+    }
+  }
+  $('dicView').oncontextmenu = (ev) => {
+    const t = dicTargetOf(ev.target)
+    if (!t || ev.target.closest('.sw')) return
+    ev.preventDefault()
+    clearDicPress()
+    pressOpenedAt = Date.now()
+    openDicMenu(ev.clientX, ev.clientY, t.section, t.file, t.path)
+  }
+  $('dicView').addEventListener('touchstart', (ev) => {
+    const t = dicTargetOf(ev.target)
+    clearDicPress()
+    if (!t || ev.target.closest('.sw') || ev.touches.length !== 1) return
+    const touch = ev.touches[0]
+    pressStart = { x: touch.clientX, y: touch.clientY, target: t }
+    pressTimer = setTimeout(() => {
+      pressTimer = null
+      const p = pressStart
+      pressStart = null
+      if (!p) return
+      pressOpenedAt = Date.now()
+      openDicMenu(p.x, p.y, p.target.section, p.target.file, p.target.path)
+    }, 500)
+  }, { passive: true })
+  $('dicView').addEventListener('touchmove', (ev) => {
+    if (!pressTimer || !pressStart) return
+    const touch = ev.touches[0]
+    if (!touch || Math.abs(touch.clientX - pressStart.x) > 10 || Math.abs(touch.clientY - pressStart.y) > 10) clearDicPress()
+  }, { passive: true })
+  $('dicView').addEventListener('touchend', clearDicPress, { passive: true })
+  $('dicView').addEventListener('touchcancel', clearDicPress, { passive: true })
+  $('dicMenu').onclick = async (ev) => {
+    const btn = ev.target.closest('button[data-act]')
+    if (!btn) return
+    ev.stopPropagation()
+    const t = dicMenuTarget
+    closeDicMenu()
+    if (!t) return
+    if (btn.dataset.act === 'dic-edit') {
+      if (typeof nebula.openFile !== 'function') return toast('当前面板不支持打开词库标签', true)
+      if (nebula.openFile(t.path) === false) toast('打开词库失败：' + t.path, true)
+    } else if (btn.dataset.act === 'dic-del') {
+      await deleteDic(t)
+    }
+  }
+  $('dicView').onchange = async (ev) => {
+    const inp = ev.target
+    if (!inp || inp.dataset.act !== 'dic') return
+    const section = inp.dataset.section
+    const file = inp.dataset.file
+    const enabled = inp.checked
+    const prev = !enabled
+    inp.disabled = true
+    try {
+      await api({ type: 'dingtalk_dic_toggle', data: { section, file, enabled } })
+      const group = dicGroups.find((g) => g.section === section)
+      const item = group && (group.files || []).find((f) => f.name === file)
+      if (item) item.enabled = enabled
+      renderDics()
+      toast(`${file} 已${enabled ? '启用' : '关闭'}`)
+    } catch (e) {
+      inp.checked = prev
+      toast('切换失败：' + (e?.message || e), true)
+    } finally {
+      inp.disabled = false
+    }
+  }
+  document.querySelectorAll('.tab').forEach((tab) => {
+    tab.onclick = () => switchTab(tab.dataset.tab)
+  })
+  $('botSelectBtn').onclick = (ev) => {
+    ev.stopPropagation()
+    $('botSelect').classList.toggle('open')
+  }
+  $('botSelectMenu').onclick = (ev) => {
+    const opt = ev.target.closest('.bot-option')
+    if (!opt) return
+    selectedSection = opt.dataset.section
+    $('botSelect').classList.remove('open')
+    if (activeTab === 'dics') renderDics()
+    else if (activeTab === 'groups') renderGroups()
+    else if (activeTab === 'friends') renderFriends()
+  }
+  document.addEventListener('click', (ev) => {
+    if (!ev.target.closest('#botSelect')) $('botSelect').classList.remove('open')
+    if (Date.now() - pressOpenedAt > 400 && !ev.target.closest('#dicMenu')) closeDicMenu()
+  })
+  document.addEventListener('touchstart', (ev) => {
+    if (!ev.target.closest('#dicMenu')) closeDicMenu()
+  }, { passive: true })
+  $('groupView').onchange = async (ev) => {
+    const inp = ev.target
+    if (!inp || inp.dataset.act !== 'group') return
+    const section = inp.dataset.section
+    const group = inp.dataset.group
+    const enabled = inp.checked
+    const prev = !enabled
+    inp.disabled = true
+    try {
+      await api({ type: 'dingtalk_group_toggle', data: { section, group, enabled } })
+      const sec = groupSections.find((g) => g.section === section)
+      const item = sec && (sec.groups || []).find((x) => x.id === group)
+      if (item) item.enabled = enabled
+      renderGroups()
+      toast(`${group} 已${enabled ? '启用' : '关闭'}`)
+    } catch (e) {
+      inp.checked = prev
+      toast('切换失败：' + (e?.message || e), true)
+    } finally {
+      inp.disabled = false
+    }
+  }
+  async function addGroup(btn) {
+    const section = btn.dataset.section || selectedSection
+    const row = btn.closest('.group-add')
+    const input = row && row.querySelector('input')
+    const group = (input?.value || '').trim()
+    if (!group) return toast('请输入会话 ID（conversationId）', true)
+    btn.disabled = true
+    try {
+      await api({ type: 'dingtalk_group_add', data: { section, group } })
+      const sec = groupSections.find((g) => g.section === section)
+      if (sec) {
+        if (!Array.isArray(sec.groups)) sec.groups = []
+        if (!sec.groups.some((x) => x.id === group)) sec.groups.push({ id: group, enabled: true })
+      }
+      renderGroups()
+      loadGroups()
+      toast(`已添加群 ${group}`)
+    } catch (e) {
+      btn.disabled = false
+      toast('添加群失败：' + (e?.message || e), true)
+    }
+  }
+  async function delGroup(btn) {
+    const section = btn.dataset.section || selectedSection
+    const group = btn.dataset.group
+    if (!group) return
+    if (!confirm(`确定从群列表移除「${group}」？`)) return
+    btn.disabled = true
+    try {
+      await api({ type: 'dingtalk_group_del', data: { section, group } })
+      const sec = groupSections.find((g) => g.section === section)
+      if (sec && Array.isArray(sec.groups)) sec.groups = sec.groups.filter((x) => x.id !== group)
+      renderGroups()
+      toast(`已移除群 ${group}`)
+    } catch (e) {
+      btn.disabled = false
+      toast('删除群失败：' + (e?.message || e), true)
+    }
+  }
+  $('groupView').onclick = async (ev) => {
+    const btn = ev.target.closest('button[data-act]')
+    if (!btn || btn.disabled) return
+    if (btn.dataset.act === 'group-add') return addGroup(btn)
+    if (btn.dataset.act === 'group-del') return delGroup(btn)
+    if (btn.dataset.act === 'group-default') return setGroupDefault(btn)
+    if (btn.dataset.act !== 'group-all') return
+    const section = btn.dataset.section
+    const enabled = btn.dataset.enabled === 'true'
+    const sec = groupSections.find((g) => g.section === section)
+    if (!sec || !(sec.groups || []).length) return
+    btn.disabled = true
+    try {
+      await api({ type: 'dingtalk_group_toggle_all', data: { section, enabled } })
+      sec.groups.forEach((x) => { x.enabled = enabled })
+      renderGroups()
+      toast(`已一键${enabled ? '启用' : '关闭'}全部群`)
+    } catch (e) {
+      btn.disabled = false
+      toast('批量切换失败：' + (e?.message || e), true)
+    }
+  }
+  async function setGroupDefault(btn) {
+    const section = btn.dataset.section || selectedSection
+    const enabled = btn.dataset.enabled === 'true'
+    btn.disabled = true
+    try {
+      await api({ type: 'dingtalk_group_default_set', data: { section, enabled } })
+      const sec = groupSections.find((g) => g.section === section)
+      if (sec) sec.default_enabled = enabled
+      renderGroups()
+      toast(`新群默认${enabled ? '启用' : '关闭'}已设置`)
+    } catch (e) {
+      btn.disabled = false
+      toast('设置默认群开关失败：' + (e?.message || e), true)
+    }
+  }
+  $('groupView').onkeydown = (ev) => {
+    if (ev.key !== 'Enter' || !ev.target.matches('.group-input')) return
+    ev.preventDefault()
+    const btn = ev.target.closest('.group-add')?.querySelector('button[data-act="group-add"]')
+    if (btn) btn.click()
+  }
+  $('friendView').onchange = async (ev) => {
+    const inp = ev.target
+    if (!inp || inp.dataset.act !== 'friend') return
+    const section = inp.dataset.section
+    const friend = inp.dataset.friend
+    const enabled = inp.checked
+    const prev = !enabled
+    inp.disabled = true
+    try {
+      await api({ type: 'dingtalk_user_toggle', data: { section, user: friend, enabled } })
+      const sec = friendSections.find((g) => g.section === section)
+      const item = sec && (sec.users || []).find((x) => x.id === friend)
+      if (item) item.enabled = enabled
+      renderFriends()
+      toast(`${friend} 已${enabled ? '启用' : '关闭'}`)
+    } catch (e) {
+      inp.checked = prev
+      toast('切换失败：' + (e?.message || e), true)
+    } finally {
+      inp.disabled = false
+    }
+  }
+  async function addFriend(btn) {
+    const section = btn.dataset.section || selectedSection
+    const row = btn.closest('.group-add')
+    const input = row && row.querySelector('input')
+    const friend = (input?.value || '').trim()
+    if (!friend) return toast('请输入用户 ID（staffId）', true)
+    btn.disabled = true
+    try {
+      await api({ type: 'dingtalk_user_add', data: { section, user: friend } })
+      const sec = friendSections.find((g) => g.section === section)
+      if (sec) {
+        if (!Array.isArray(sec.users)) sec.users = []
+        if (!sec.users.some((x) => x.id === friend)) sec.users.push({ id: friend, enabled: true })
+      }
+      renderFriends()
+      loadFriends()
+      toast(`已添加用户 ${friend}`)
+    } catch (e) {
+      btn.disabled = false
+      toast('添加用户失败：' + (e?.message || e), true)
+    }
+  }
+  async function delFriend(btn) {
+    const section = btn.dataset.section || selectedSection
+    const friend = btn.dataset.friend
+    if (!friend) return
+    if (!confirm(`确定从用户列表移除「${friend}」？`)) return
+    btn.disabled = true
+    try {
+      await api({ type: 'dingtalk_user_del', data: { section, user: friend } })
+      const sec = friendSections.find((g) => g.section === section)
+      if (sec && Array.isArray(sec.users)) sec.users = sec.users.filter((x) => x.id !== friend)
+      renderFriends()
+      toast(`已移除用户 ${friend}`)
+    } catch (e) {
+      btn.disabled = false
+      toast('删除用户失败：' + (e?.message || e), true)
+    }
+  }
+  async function setFriendDefault(btn) {
+    const section = btn.dataset.section || selectedSection
+    const enabled = btn.dataset.enabled === 'true'
+    btn.disabled = true
+    try {
+      await api({ type: 'dingtalk_user_default_set', data: { section, enabled } })
+      const sec = friendSections.find((g) => g.section === section)
+      if (sec) sec.default_enabled = enabled
+      renderFriends()
+      toast(`新用户默认${enabled ? '启用' : '关闭'}已设置`)
+    } catch (e) {
+      btn.disabled = false
+      toast('设置默认用户开关失败：' + (e?.message || e), true)
+    }
+  }
+  $('friendView').onclick = async (ev) => {
+    const btn = ev.target.closest('button[data-act]')
+    if (!btn || btn.disabled) return
+    if (btn.dataset.act === 'friend-add') return addFriend(btn)
+    if (btn.dataset.act === 'friend-del') return delFriend(btn)
+    if (btn.dataset.act === 'friend-default') return setFriendDefault(btn)
+    if (btn.dataset.act !== 'friend-all') return
+    const section = btn.dataset.section
+    const enabled = btn.dataset.enabled === 'true'
+    const sec = friendSections.find((g) => g.section === section)
+    if (!sec || !(sec.users || []).length) return
+    btn.disabled = true
+    try {
+      await api({ type: 'dingtalk_user_toggle_all', data: { section, enabled } })
+      sec.users.forEach((x) => { x.enabled = enabled })
+      renderFriends()
+      toast(`已一键${enabled ? '启用' : '关闭'}全部用户`)
+    } catch (e) {
+      btn.disabled = false
+      toast('批量切换失败：' + (e?.message || e), true)
+    }
+  }
+  $('friendView').onkeydown = (ev) => {
+    if (ev.key !== 'Enter' || !ev.target.matches('.friend-input')) return
+    ev.preventDefault()
+    const btn = ev.target.closest('.group-add')?.querySelector('button[data-act="friend-add"]')
+    if (btn) btn.click()
+  }
+  document.querySelectorAll('.dtab').forEach((tab) => {
+    tab.onclick = () => setDialogPane(tab.dataset.mode)
+  })
+  $('refresh').onclick = () => {
+    if (activeTab === 'dics') loadDics()
+    else if (activeTab === 'groups') loadGroups(undefined, true)
+    else if (activeTab === 'friends') loadFriends(undefined, true)
+    else loadConfig()
+  }
+  $('qrRefresh').onclick = () => startQr()
+  $('cancel').onclick = closeDialog
+  $('confirm').onclick = confirmDialog
+  $('mask').onclick = (ev) => { if (ev.target === $('mask')) closeDialog() }
+  await loadConfig()
+  setInterval(refreshStatus, 5000)
+})()
+</script>
+

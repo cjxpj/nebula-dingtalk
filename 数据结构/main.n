@@ -1,0 +1,210 @@
+
+// 动态表：状态 / 临时映射，键在运行期任意扩展。
+[JSON]钉钉动态表
+占位=?
+
+// 令牌请求：获取企业内部应用 accessToken 的请求体。
+[JSON]钉钉令牌请求
+appKey=?
+appSecret=?
+
+// 连接订阅：Stream 网关订阅项。
+[JSON]钉钉连接订阅
+topic=?
+type=?
+
+// 连接请求：向 Stream 网关注册连接凭证。
+[JSON]钉钉连接请求
+clientId=?
+clientSecret=?
+subscriptions=?
+ua=?
+
+// 确认头：Stream 消息回执头。
+[JSON]钉钉确认头
+messageId=?
+contentType=文本:application/json
+
+// Stream 确认：收到推送后回给网关的 ACK。
+[JSON]钉钉确认
+code=整数:200
+message=文本:OK
+headers=@钉钉确认头
+data=?
+
+// 文本内容：会话 Webhook 文本消息体。
+[JSON]钉钉文本内容
+content=?
+
+// 文本回复：会话 Webhook 文本消息。
+[JSON]钉钉文本回复
+msgtype=文本:text
+text=@钉钉文本内容
+
+// Markdown 内容：会话 Webhook Markdown 消息体。
+[JSON]钉钉Markdown内容
+title=?
+text=?
+
+// Markdown 回复：会话 Webhook Markdown 消息。
+[JSON]钉钉Markdown回复
+msgtype=文本:markdown
+markdown=@钉钉Markdown内容
+
+// 群发请求：机器人主动发送群聊消息的请求体。
+[JSON]钉钉群发请求
+openConversationId=?
+robotCode=?
+msgKey=?
+msgParam=?
+
+// 单发请求：机器人主动发送单聊消息的请求体。
+[JSON]钉钉单发请求
+robotCode=?
+userIds=?
+msgKey=?
+msgParam=?
+
+// 沙箱记录项：面板 / 协议沙箱捕获的一条消息。
+[JSON]钉钉沙箱记录项
+type=文本:text
+content=文本:
+msg_id=文本:
+
+// 事件分发上下文：各事件按需补充字段。
+[JSON]钉钉上下文
+来源=?
+群号=?
+会话ID=?
+会话名=?
+目标=?
+QQ=?
+qq=?
+用户=?
+用户ID=?
+昵称=?
+主人=?
+MsgId=?
+消息ID=?
+消息类型=?
+robot=?
+Robot=?
+robot_appid=?
+机器人=?
+附件=?
+图片下载码=?
+媒体下载码=?
+文件名=?
+语音识别=?
+isAdmin=?
+会话Webhook=?
+事件类型=?
+钉钉当前词库=?
+钉钉当前节=?
+
+// 账号元信息：面板 / 搜索展示用的账号摘要。
+[JSON]钉钉账号元
+name=?
+appid=?
+remark=?
+
+// 面板状态项：钉钉实例状态行。
+[JSON]钉钉面板状态项
+section=?
+open=?
+clientid=?
+dic=?
+running=?
+connected=?
+last_event_ms=?
+events=?
+last_error=?
+last_error_ms=?
+
+// 面板响应：面板事件的统一回执，按需带错误 / 消息 / 实例列表。
+[JSON]钉钉面板响应
+status=文本:ok
+error=?
+msg_id=?
+messages=?
+instances=?
+
+// 面板错误：业务校验失败时的统一回执。
+[JSON]钉钉面板错误
+status=文本:error
+error=?
+
+// 词库项：账号词库 dic 目录下的一个词库文件及启用状态。
+[JSON]钉钉词库项
+name=?
+enabled=?
+
+// 词库分组：账号节对应的词库目录与其中的词库文件列表。
+[JSON]钉钉词库分组
+section=?
+dic=?
+files=?
+
+// 词库列表：面板词库标签页的账号词库清单。
+[JSON]钉钉词库列表
+groups=?
+
+// 群项：机器人记录到的一个群及启用状态。
+[JSON]钉钉群项
+id=?
+enabled=?
+name=?
+
+// 群分组：账号节与已记录的群清单。
+[JSON]钉钉群分组
+section=?
+dic=?
+groups=?
+default_enabled=?
+
+// 群列表：面板群列表标签页的账号群清单。
+[JSON]钉钉群列表
+sections=?
+
+// 用户项：机器人记录到的一个单聊用户及启用状态。
+[JSON]钉钉用户项
+id=?
+enabled=?
+name=?
+
+// 用户分组：账号节与已记录的用户清单。
+[JSON]钉钉用户分组
+section=?
+dic=?
+users=?
+default_enabled=?
+
+// 用户列表：面板用户列表标签页的账号用户清单。
+[JSON]钉钉用户列表
+sections=?
+
+// 扫码任务响应：面板「扫码一键添加」返回的二维码与轮询间隔（毫秒）。
+[JSON]钉钉扫码任务
+status=文本:ok
+device_code=?
+user_code=?
+qrcode=?
+matrix=?
+interval=?
+expires_in=?
+
+// 扫码轮询响应：pending / created / expired 及凭据。
+[JSON]钉钉扫码结果
+status=文本:ok
+state=?
+client_id=?
+client_secret=?
+
+// 回调设置：延迟回调任务参数。
+[JSON]钉钉回调设置
+回调毫秒=?
+回调触发词=?
+回调词库=?
+回调节=?
+回调场景=?
+回调目标=?

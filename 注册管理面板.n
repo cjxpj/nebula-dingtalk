@@ -1,0 +1,1155 @@
+$引入 @/协议$
+$引入 @/数据结构$
+
+// 面板沙箱：合成消息执行账号词库，捕获要回复的内容并返回。
+[函数]沙箱
+数:%接口数据%
+如果:%数%==
+    数:%数据%
+如果尾
+件:%数.dic_file%
+文:%数.msg%
+私:%数.private%
+组:%数.group_id%
+用:%数.user_id%
+用名:%数.user.name%
+图:%数.images%
+如果:%图%==
+    图:[]
+如果尾
+// 每个机器人账号使用独立的沙箱节与测试账号，多个机器人同时测试互不覆盖
+账:$去除左右 %数.section%$
+号节:%账%
+如果:%号节%==
+    号节:钉钉
+如果尾
+如果:%账%==
+    账:$去除左右 %数.dic%$
+如果尾
+如果:%账%==
+    账:default
+如果尾
+键:%账%
+键:$替换 %键% / _$
+键:$替换 %键% . _$
+键:$替换 %键% : _$
+节:sandbox_%键%
+来:群聊
+场:group
+如:false
+标:%组%
+如果:%私%==true
+    来:私聊
+    场:user
+    标:%用%
+    如:true
+如果尾
+如果:%标%==
+    标:sandbox_group_%键%
+如果尾
+名2:%用名%
+如果:%名2%==
+    名2:测试用户
+如果尾
+用2:%用%
+如果:%用2%==
+    用2:sandbox_user_%键%
+如果尾
+本:sandbox_%键%_%当前时间戳%
+附:%图%
+整:$读配置 %配置文件%$
+如果:%整%==
+    整:{}
+如果尾
+节配:$JSON解析 %整% %号节%$
+应,机:%节配.ClientID%
+Q:new $钉钉协议 %号节%$
+忽:$Q.设置沙箱 true$
+旧记:$Q.取沙箱$
+群号值:
+如果:%如%!=true
+    群号值:%标%
+如果尾
+钉钉状态.当前节:%号节%
+钉钉状态.场景:%场%
+钉钉状态.目标:%标%
+$上下文存 消息ID::%号节% %本%$
+$上下文存 会话::%号节% $
+$上下文存 会话ID::%号节% %标%$
+$上下文存 群号::%号节% %群号值%$
+$上下文存 用户::%号节% %用2%$
+$上下文存 场景::%号节% %场%$
+$上下文存 目标::%号节% %标%$
+$上下文存 附件::%号节% %附%$
+S:$创建执行 独立$
+忽:$S.注入函数 %f%$
+执设置:@{
+    来源::%来%
+    群号:%群号值%
+    会话ID::%标%
+    目标::%标%
+    QQ::%用2%
+    qq::%用2%
+    用户::%用2%
+    用户ID::%用2%
+    昵称::%名2%
+    主人:null
+    头像:
+    MsgId::%本%
+    消息ID::%本%
+    消息类型::text
+    附件:%附%
+    机器人::%机%
+    robot:%机%
+    Robot:%机%
+    robot_appid:%应%
+    钉钉当前节::%号节%
+}
+忽:$S.设置变量 %执设置%$
+函:%数.func%
+如果:%函%!=
+    参:%数.args%
+    如果:%参%==
+        参:[]
+    如果尾
+    try=错0:
+        // lint-disable-next-line T3-001 目标来自配置的词库列表
+        出:$执行词库函数 %件% %函% ...%参%$
+        如果:%出%!=
+            忽:$Q.回复文本 %场% %标% %出%$
+        如果尾
+    结束
+    如果:%错0%!=
+        $Q.沙箱 text 执行失败：%错0.信息% %本%$
+    如果尾
+    // lint-disable-next-line T3-008 执行结束恢复协议对象默认沙箱
+    忽:$Q.设置沙箱 false$
+    记0:$Q.取沙箱$
+    返回 @钉钉面板响应{
+        msg_id::%本%
+        messages:%记0%
+    }
+如果尾
+件表:[]
+如果:%件%!=
+    件表+:%件%
+否则
+    目:%节配.词库%
+    如果:%目%==
+        目:private/bot/dingtalk
+    如果尾
+    拉:$Q.启用词库 %目%$
+    长2:$JSON长度 %拉%$
+    i:0
+    条件循环:%i%<%长2%
+        条2:$JSON解析 %拉% %i%$
+        i+:1
+        件表+:%目%/dic/%条2%
+    结束
+如果尾
+长3:$JSON长度 %件表%$
+i3:0
+条件循环:%i3%<%长3%
+    路2:$JSON解析 %件表% %i3%$
+    i3+:1
+    try=错:
+        返:$S.执行文件 %路2% %文%$
+        出:$返.结果$
+        出:$替换 %出% \\r "\n"$
+        如果:%出%!=
+            忽:$Q.回复文本 %场% %标% %出%$
+        如果尾
+    结束
+    如果:%错%!=
+        $Q.沙箱 text 执行失败：%错.信息% %本%$
+    如果尾
+结束
+// lint-disable-next-line T3-008 执行结束恢复协议对象默认沙箱
+忽:$Q.设置沙箱 false$
+记:$Q.取沙箱$
+如果:%记%==
+    记:[]
+如果尾
+@钉钉面板响应{
+    msg_id::%本%
+    messages:%记%
+}
+
+// 面板 dingtalk_status：各账号启用、连接、词库、最近事件与错误。
+[函数]状态
+节表:$配置节 %配置文件% 钉钉$
+整:$读配置 %配置文件%$
+如果:%整%==
+    整:{}
+如果尾
+长:$JSON长度 %节表%$
+上:$计算 %长%$
+列:[]
+循环:i=%上%
+    节:$JSON解析 %节表% %i%$
+    节配:$JSON解析 %整% %节%$
+    开:%节配.启用%
+    如果:%开%==
+        开:false
+    如果尾
+    号:%节配.ClientID%
+    词:%节配.词库%
+    线:$连接取 在线::%节%$
+    连:false
+    如果:%线%==1
+        连:true
+    如果尾
+    近:$统计取 最近事件::%节%$
+    如果:%近%==
+        近:0
+    如果尾
+    数:$统计取 事件数::%节%$
+    如果:%数%==
+        数:0
+    如果尾
+    错:$统计取 错误::%节%$
+    错时:$统计取 错误时间::%节%$
+    如果:%错时%==
+        错时:0
+    如果尾
+    果:@钉钉面板状态项{
+        section::%节%
+        open:%开%
+        clientid::%号%
+        dic::%词%
+        running:%开%
+        connected:%连%
+        last_event_ms:%近%
+        events:%数%
+        last_error::%错%
+        last_error_ms:%错时%
+    }
+    列+:%果%
+结束
+@钉钉面板响应{
+    instances:%列%
+}
+
+// 面板 dingtalk_reload：转发主入口重载。
+[函数]面板重载
+忽:$执行词库文件 %库目录%/main.n 重载 继承$
+%面板响应%
+
+// 面板 dingtalk_funcs：列出词库触发词 / 函数清单。
+[函数]函数列表
+数:%接口数据%
+词:%数.dic%
+如果:%词%==
+    词:%数.dic_file%
+如果尾
+如果:%词%==
+    词:$读配置 %配置文件% 钉钉.词库$
+如果尾
+P:new $词库函数$
+$P.列表 %词%$
+
+// 面板 dingtalk_dic_list：列出各账号词库目录及 dic 下词库文件与启用状态。
+[函数]词库列表
+kll节表:$配置节 %配置文件% 钉钉$
+整:$读配置 %配置文件%$
+如果:%整%==
+    整:{}
+如果尾
+kll长:$JSON长度 %kll节表%$
+kll上:$计算 %kll长%$
+kll组列:[]
+循环:klli=%kll上%
+    kll节:$JSON解析 %kll节表% %klli%$
+    kll配:$JSON解析 %整% %kll节%$
+    kll目:%kll配.词库%
+    如果:%kll目%!=
+        kllQ:new $钉钉协议 %kll节%$
+        kll表:$kllQ.词库开关读 %kll目%$
+        kll件列:[]
+        如果:$存在文件夹 %kll目%/dic$
+            kll拉:$文件列表 %kll目%/dic$
+            遍历:kllj,kll件=%kll拉%
+                kll尾:$文件后缀 %kll件%$
+                如果:%kll尾%==.n
+                    kll启:$kllQ.词库启用 %kll表% %kll件%$
+                    kll件列+:@钉钉词库项{
+                        name::%kll件%
+                        enabled:%kll启%
+                    }
+                如果尾
+            结束
+        如果尾
+        kll组列+:@钉钉词库分组{
+            section::%kll节%
+            dic::%kll目%
+            files:%kll件列%
+        }
+    如果尾
+结束
+@钉钉词库列表{
+    groups:%kll组列%
+}
+
+// 面板 dingtalk_dic_toggle：启用 / 关闭账号词库文件，落盘后运行期即时生效。
+[函数]词库开关
+kgs数:%接口数据%
+kgs节:$去除左右 %kgs数.section%$
+kgs件:$去除左右 %kgs数.file%$
+如果:%kgs节%==
+    返回 @钉钉面板错误{
+        error::账号不能为空
+    }
+如果尾
+如果:%kgs件%==
+    返回 @钉钉面板错误{
+        error::词库文件不能为空
+    }
+如果尾
+kgs段:$分割 / %kgs件%$
+如果:$JSON长度 %kgs段%>1$
+    返回 @钉钉面板错误{
+        error::词库文件名不合法
+    }
+如果尾
+kgs段2:$分割 \ %kgs件%$
+如果:$JSON长度 %kgs段2%>1$
+    返回 @钉钉面板错误{
+        error::词库文件名不合法
+    }
+如果尾
+kgs尾:$文件后缀 %kgs件%$
+如果:%kgs尾%!=.n
+    返回 @钉钉面板错误{
+        error::只支持切换 .n 词库文件
+    }
+如果尾
+kgs节表:$配置节 %配置文件% 钉钉$
+kgs长:$JSON长度 %kgs节表%$
+kgs上:$计算 %kgs长%$
+kgs有节:false
+循环:kgsi=%kgs上%
+    kgs名:$JSON解析 %kgs节表% %kgsi%$
+    如果:%kgs名%==%kgs节%
+        kgs有节:true
+    如果尾
+结束
+如果:%kgs有节%!=true
+    返回 @钉钉面板错误{
+        error::账号不存在：%kgs节%
+    }
+如果尾
+kgs目:$读配置 %配置文件% %kgs节%.词库$
+如果:%kgs目%==
+    返回 @钉钉面板错误{
+        error::账号未配置词库目录
+    }
+如果尾
+kgs路:%kgs目%/dic/%kgs件%
+kgs有:$存在文件 %kgs路%$
+如果:%kgs有%!=true
+    返回 @钉钉面板错误{
+        error::词库文件不存在：%kgs件%
+    }
+如果尾
+kgs开:false
+如果:%kgs数.enabled%==true
+    kgs开:true
+如果尾
+kgsQ:new $钉钉协议 %kgs节%$
+$kgsQ.词库开关写 %kgs目% %kgs件% %kgs开%$
+@钉钉面板响应{
+    status::ok
+}
+
+// 面板 dingtalk_dic_delete：删除账号 dic 目录下的词库文件并清理开关记录。
+[函数]词库删除
+kds数:%接口数据%
+kds节:$去除左右 %kds数.section%$
+kds件:$去除左右 %kds数.file%$
+如果:%kds节%==
+    返回 @钉钉面板错误{
+        error::账号不能为空
+    }
+如果尾
+如果:%kds件%==
+    返回 @钉钉面板错误{
+        error::词库文件不能为空
+    }
+如果尾
+kds段:$分割 / %kds件%$
+如果:$JSON长度 %kds段%>1$
+    返回 @钉钉面板错误{
+        error::词库文件名不合法
+    }
+如果尾
+kds段2:$分割 \ %kds件%$
+如果:$JSON长度 %kds段2%>1$
+    返回 @钉钉面板错误{
+        error::词库文件名不合法
+    }
+如果尾
+kds尾:$文件后缀 %kds件%$
+如果:%kds尾%!=.n
+    返回 @钉钉面板错误{
+        error::只支持删除 .n 词库文件
+    }
+如果尾
+kds节表:$配置节 %配置文件% 钉钉$
+kds长:$JSON长度 %kds节表%$
+kds上:$计算 %kds长%$
+kds有节:false
+循环:kdsi=%kds上%
+    kds名:$JSON解析 %kds节表% %kdsi%$
+    如果:%kds名%==%kds节%
+        kds有节:true
+    如果尾
+结束
+如果:%kds有节%!=true
+    返回 @钉钉面板错误{
+        error::账号不存在：%kds节%
+    }
+如果尾
+kds目:$读配置 %配置文件% %kds节%.词库$
+如果:%kds目%==
+    返回 @钉钉面板错误{
+        error::账号未配置词库目录
+    }
+如果尾
+kds路:%kds目%/dic/%kds件%
+kds有:$存在文件 %kds路%$
+如果:%kds有%!=true
+    返回 @钉钉面板错误{
+        error::词库文件不存在：%kds件%
+    }
+如果尾
+$删除文件 %kds路%$
+kdsQ:new $钉钉协议 %kds节%$
+$kdsQ.词库开关删 %kds目% %kds件%$
+@钉钉面板响应{
+    status::ok
+}
+
+// 面板 dingtalk_group_list：列出各账号已记录的群聊、群名及启用状态。
+[函数]群列表
+kgl节表:$配置节 %配置文件% 钉钉$
+kgl长:$JSON长度 %kgl节表%$
+kgl上:$计算 %kgl长%$
+kgl段列:[]
+整:$读配置 %配置文件%$
+如果:%整%==
+    整:{}
+如果尾
+循环:kgli=%kgl上%
+    kgl节:$JSON解析 %kgl节表% %kgli%$
+    kgl配:$JSON解析 %整% %kgl节%$
+    kgl目:%kgl配.词库%
+    如果:%kgl目%!=
+        kglQ:new $钉钉协议 %kgl节%$
+        kgl表:$kglQ.群开关读 %kgl目%$
+        kgl信路:%kgl目%/群信息.json
+        kgl信表:@{}
+        kgl信有:$存在文件 %kgl信路%$
+        如果:%kgl信有%==true
+            kgl信文:$读文件 %kgl信路%$
+            如果:$JSON判断 %kgl信文%$
+                kgl信表:%kgl信文%
+            如果尾
+        如果尾
+        kgl键表:$JSON全部键 %kgl表%$
+        kgl键长:$JSON长度 %kgl键表%$
+        kgl键上:$计算 %kgl键长%$
+        kgl群列:[]
+        循环:kglj=%kgl键上%
+            kgl群:$JSON解析 %kgl键表% %kglj%$
+            kgl启:$kglQ.群启用 %kgl表% %kgl群%$
+            kgl名:
+            如果:$JSON存在 %kgl信表% %kgl群%$
+                kgl名:$JSON解析 %kgl信表% %kgl群% name$
+            如果尾
+            kgl群列+:@钉钉群项{
+                id::%kgl群%
+                enabled:%kgl启%
+                name::%kgl名%
+            }
+        结束
+        kgl默认:true
+        kgl原:%kgl配.默认群启用%
+        如果:%kgl原%==false
+            kgl默认:false
+        如果尾
+        kgl段列+:@钉钉群分组{
+            section::%kgl节%
+            dic::%kgl目%
+            groups:%kgl群列%
+            default_enabled:%kgl默认%
+        }
+    如果尾
+结束
+@钉钉群列表{
+    sections:%kgl段列%
+}
+
+// 面板 dingtalk_group_toggle：启用 / 关闭账号下的指定群，落盘后运行期即时生效。
+[函数]群开关
+kgg数:%接口数据%
+kgg节:$去除左右 %kgg数.section%$
+kgg群:$去除左右 %kgg数.group%$
+如果:%kgg节%==
+    返回 @钉钉面板错误{
+        error::账号不能为空
+    }
+如果尾
+如果:%kgg群%==
+    返回 @钉钉面板错误{
+        error::会话ID不能为空
+    }
+如果尾
+kgg节表:$配置节 %配置文件% 钉钉$
+kgg长:$JSON长度 %kgg节表%$
+kgg上:$计算 %kgg长%$
+kgg有节:false
+循环:kggi=%kgg上%
+    kgg名:$JSON解析 %kgg节表% %kggi%$
+    如果:%kgg名%==%kgg节%
+        kgg有节:true
+    如果尾
+结束
+如果:%kgg有节%!=true
+    返回 @钉钉面板错误{
+        error::账号不存在：%kgg节%
+    }
+如果尾
+kgg目:$读配置 %配置文件% %kgg节%.词库$
+如果:%kgg目%==
+    返回 @钉钉面板错误{
+        error::账号未配置词库目录
+    }
+如果尾
+kggQ:new $钉钉协议 %kgg节%$
+kgg表:$kggQ.群开关读 %kgg目%$
+kgg有群:$JSON存在 %kgg表% %kgg群%$
+如果:%kgg有群%!=true
+    返回 @钉钉面板错误{
+        error::群不存在：%kgg群%
+    }
+如果尾
+kgg开:false
+如果:%kgg数.enabled%==true
+    kgg开:true
+如果尾
+$kggQ.群开关写 %kgg目% %kgg群% %kgg开%$
+@钉钉面板响应{
+    status::ok
+}
+
+// 面板 dingtalk_group_toggle_all：一键启用 / 关闭账号下的全部群。
+[函数]群开关全部
+kga数:%接口数据%
+kga节:$去除左右 %kga数.section%$
+如果:%kga节%==
+    返回 @钉钉面板错误{
+        error::账号不能为空
+    }
+如果尾
+kga节表:$配置节 %配置文件% 钉钉$
+kga长:$JSON长度 %kga节表%$
+kga上:$计算 %kga长%$
+kga有节:false
+循环:kgai=%kga上%
+    kga名:$JSON解析 %kga节表% %kgai%$
+    如果:%kga名%==%kga节%
+        kga有节:true
+    如果尾
+结束
+如果:%kga有节%!=true
+    返回 @钉钉面板错误{
+        error::账号不存在：%kga节%
+    }
+如果尾
+kga目:$读配置 %配置文件% %kga节%.词库$
+如果:%kga目%==
+    返回 @钉钉面板错误{
+        error::账号未配置词库目录
+    }
+如果尾
+kga开:false
+如果:%kga数.enabled%==true
+    kga开:true
+如果尾
+kgaQ:new $钉钉协议 %kga节%$
+$kgaQ.群开关全写 %kga目% %kga开%$
+@钉钉面板响应{
+    status::ok
+}
+
+// 面板 dingtalk_group_add：手动添加一个群到账号群列表（默认启用）。
+[函数]群添加
+kgd数:%接口数据%
+kgd节:$去除左右 %kgd数.section%$
+kgd群:$去除左右 %kgd数.group%$
+如果:%kgd节%==
+    返回 @钉钉面板错误{
+        error::账号不能为空
+    }
+如果尾
+如果:%kgd群%==
+    返回 @钉钉面板错误{
+        error::会话ID不能为空
+    }
+如果尾
+kgd节表:$配置节 %配置文件% 钉钉$
+kgd长:$JSON长度 %kgd节表%$
+kgd上:$计算 %kgd长%$
+kgd有节:false
+循环:kgdi=%kgd上%
+    kgd名:$JSON解析 %kgd节表% %kgdi%$
+    如果:%kgd名%==%kgd节%
+        kgd有节:true
+    如果尾
+结束
+如果:%kgd有节%!=true
+    返回 @钉钉面板错误{
+        error::账号不存在：%kgd节%
+    }
+如果尾
+kgd目:$读配置 %配置文件% %kgd节%.词库$
+如果:%kgd目%==
+    返回 @钉钉面板错误{
+        error::账号未配置词库目录
+    }
+如果尾
+kgdQ:new $钉钉协议 %kgd节%$
+kgd表:$kgdQ.群开关读 %kgd目%$
+kgd有群:$JSON存在 %kgd表% %kgd群%$
+如果:%kgd有群%==true
+    返回 @钉钉面板错误{
+        error::群已存在：%kgd群%
+    }
+如果尾
+$kgdQ.群开关写 %kgd目% %kgd群% true$
+@钉钉面板响应{
+    status::ok
+}
+
+// 面板 dingtalk_group_del：从账号群列表移除一个群。
+[函数]群删除
+kdd数:%接口数据%
+kdd节:$去除左右 %kdd数.section%$
+kdd群:$去除左右 %kdd数.group%$
+如果:%kdd节%==
+    返回 @钉钉面板错误{
+        error::账号不能为空
+    }
+如果尾
+如果:%kdd群%==
+    返回 @钉钉面板错误{
+        error::会话ID不能为空
+    }
+如果尾
+kdd节表:$配置节 %配置文件% 钉钉$
+kdd长:$JSON长度 %kdd节表%$
+kdd上:$计算 %kdd长%$
+kdd有节:false
+循环:kddi=%kdd上%
+    kdd名:$JSON解析 %kdd节表% %kddi%$
+    如果:%kdd名%==%kdd节%
+        kdd有节:true
+    如果尾
+结束
+如果:%kdd有节%!=true
+    返回 @钉钉面板错误{
+        error::账号不存在：%kdd节%
+    }
+如果尾
+kdd目:$读配置 %配置文件% %kdd节%.词库$
+如果:%kdd目%==
+    返回 @钉钉面板错误{
+        error::账号未配置词库目录
+    }
+如果尾
+kddQ:new $钉钉协议 %kdd节%$
+kdd表:$kddQ.群开关读 %kdd目%$
+kdd有群:$JSON存在 %kdd表% %kdd群%$
+如果:%kdd有群%!=true
+    返回 @钉钉面板错误{
+        error::群不存在：%kdd群%
+    }
+如果尾
+$kddQ.群开关删 %kdd目% %kdd群%$
+@钉钉面板响应{
+    status::ok
+}
+
+// 面板 dingtalk_group_default_set：设置新记录群聊默认是否启用。
+[函数]群默认开关
+kgf数:%接口数据%
+kgf节:$去除左右 %kgf数.section%$
+如果:%kgf节%==
+    返回 @钉钉面板错误{
+        error::账号不能为空
+    }
+如果尾
+kgf节表:$配置节 %配置文件% 钉钉$
+kgf长:$JSON长度 %kgf节表%$
+kgf上:$计算 %kgf长%$
+kgf有节:false
+循环:kgfi=%kgf上%
+    kgf名:$JSON解析 %kgf节表% %kgfi%$
+    如果:%kgf名%==%kgf节%
+        kgf有节:true
+    如果尾
+结束
+如果:%kgf有节%!=true
+    返回 @钉钉面板错误{
+        error::账号不存在：%kgf节%
+    }
+如果尾
+kgf开:false
+如果:%kgf数.enabled%==true
+    kgf开:true
+如果尾
+$写配置 %配置文件% %kgf节%.默认群启用 %kgf开%$
+@钉钉面板响应{
+    status::ok
+}
+
+// 面板 dingtalk_user_list：列出各账号已记录的单聊用户及启用状态。
+[函数]用户列表
+hfl节表:$配置节 %配置文件% 钉钉$
+hfl长:$JSON长度 %hfl节表%$
+hfl上:$计算 %hfl长%$
+hfl段列:[]
+整:$读配置 %配置文件%$
+如果:%整%==
+    整:{}
+如果尾
+循环:hfli=%hfl上%
+    hfl节:$JSON解析 %hfl节表% %hfli%$
+    hfl配:$JSON解析 %整% %hfl节%$
+    hfl目:%hfl配.词库%
+    如果:%hfl目%!=
+        hflQ:new $钉钉协议 %hfl节%$
+        hfl表:$hflQ.用户开关读 %hfl目%$
+        hfl信路:%hfl目%/用户信息.json
+        hfl信表:@{}
+        hfl信有:$存在文件 %hfl信路%$
+        如果:%hfl信有%==true
+            hfl信文:$读文件 %hfl信路%$
+            如果:$JSON判断 %hfl信文%$
+                hfl信表:%hfl信文%
+            如果尾
+        如果尾
+        hfl键表:$JSON全部键 %hfl表%$
+        hfl键长:$JSON长度 %hfl键表%$
+        hfl键上:$计算 %hfl键长%$
+        hfl友列:[]
+        循环:hflj=%hfl键上%
+            hfl友:$JSON解析 %hfl键表% %hflj%$
+            hfl启:$hflQ.用户启用 %hfl表% %hfl友%$
+            hfl名:
+            如果:$JSON存在 %hfl信表% %hfl友%$
+                hfl名:$JSON解析 %hfl信表% %hfl友% name$
+            如果尾
+            hfl友列+:@钉钉用户项{
+                id::%hfl友%
+                enabled:%hfl启%
+                name::%hfl名%
+            }
+        结束
+        hfl默认:true
+        hfl原:%hfl配.默认用户启用%
+        如果:%hfl原%==false
+            hfl默认:false
+        如果尾
+        hfl段列+:@钉钉用户分组{
+            section::%hfl节%
+            dic::%hfl目%
+            users:%hfl友列%
+            default_enabled:%hfl默认%
+        }
+    如果尾
+结束
+@钉钉用户列表{
+    sections:%hfl段列%
+}
+
+// 面板 dingtalk_user_toggle：启用 / 关闭账号下的指定用户。
+[函数]用户开关
+hfg数:%接口数据%
+hfg节:$去除左右 %hfg数.section%$
+hfg友:$去除左右 %hfg数.user%$
+如果:%hfg节%==
+    返回 @钉钉面板错误{
+        error::账号不能为空
+    }
+如果尾
+如果:%hfg友%==
+    返回 @钉钉面板错误{
+        error::用户不能为空
+    }
+如果尾
+hfg节表:$配置节 %配置文件% 钉钉$
+hfg长:$JSON长度 %hfg节表%$
+hfg上:$计算 %hfg长%$
+hfg有节:false
+循环:hfgi=%hfg上%
+    hfg名:$JSON解析 %hfg节表% %hfgi%$
+    如果:%hfg名%==%hfg节%
+        hfg有节:true
+    如果尾
+结束
+如果:%hfg有节%!=true
+    返回 @钉钉面板错误{
+        error::账号不存在：%hfg节%
+    }
+如果尾
+hfg目:$读配置 %配置文件% %hfg节%.词库$
+如果:%hfg目%==
+    返回 @钉钉面板错误{
+        error::账号未配置词库目录
+    }
+如果尾
+hfgQ:new $钉钉协议 %hfg节%$
+hfg表:$hfgQ.用户开关读 %hfg目%$
+hfg有友:$JSON存在 %hfg表% %hfg友%$
+如果:%hfg有友%!=true
+    返回 @钉钉面板错误{
+        error::用户不存在：%hfg友%
+    }
+如果尾
+hfg开:false
+如果:%hfg数.enabled%==true
+    hfg开:true
+如果尾
+$hfgQ.用户开关写 %hfg目% %hfg友% %hfg开%$
+@钉钉面板响应{
+    status::ok
+}
+
+// 面板 dingtalk_user_toggle_all：一键启用 / 关闭账号下的全部用户。
+[函数]用户开关全部
+hfa数:%接口数据%
+hfa节:$去除左右 %hfa数.section%$
+如果:%hfa节%==
+    返回 @钉钉面板错误{
+        error::账号不能为空
+    }
+如果尾
+hfa节表:$配置节 %配置文件% 钉钉$
+hfa长:$JSON长度 %hfa节表%$
+hfa上:$计算 %hfa长%$
+hfa有节:false
+循环:hfai=%hfa上%
+    hfa名:$JSON解析 %hfa节表% %hfai%$
+    如果:%hfa名%==%hfa节%
+        hfa有节:true
+    如果尾
+结束
+如果:%hfa有节%!=true
+    返回 @钉钉面板错误{
+        error::账号不存在：%hfa节%
+    }
+如果尾
+hfa目:$读配置 %配置文件% %hfa节%.词库$
+如果:%hfa目%==
+    返回 @钉钉面板错误{
+        error::账号未配置词库目录
+    }
+如果尾
+hfa开:false
+如果:%hfa数.enabled%==true
+    hfa开:true
+如果尾
+hfaQ:new $钉钉协议 %hfa节%$
+$hfaQ.用户开关全写 %hfa目% %hfa开%$
+@钉钉面板响应{
+    status::ok
+}
+
+// 面板 dingtalk_user_add：手动添加一个用户到账号用户列表（默认启用）。
+[函数]用户添加
+hft数:%接口数据%
+hft节:$去除左右 %hft数.section%$
+hft友:$去除左右 %hft数.user%$
+如果:%hft节%==
+    返回 @钉钉面板错误{
+        error::账号不能为空
+    }
+如果尾
+如果:%hft友%==
+    返回 @钉钉面板错误{
+        error::用户不能为空
+    }
+如果尾
+hft节表:$配置节 %配置文件% 钉钉$
+hft长:$JSON长度 %hft节表%$
+hft上:$计算 %hft长%$
+hft有节:false
+循环:hfti=%hft上%
+    hft名:$JSON解析 %hft节表% %hfti%$
+    如果:%hft名%==%hft节%
+        hft有节:true
+    如果尾
+结束
+如果:%hft有节%!=true
+    返回 @钉钉面板错误{
+        error::账号不存在：%hft节%
+    }
+如果尾
+hft目:$读配置 %配置文件% %hft节%.词库$
+如果:%hft目%==
+    返回 @钉钉面板错误{
+        error::账号未配置词库目录
+    }
+如果尾
+hftQ:new $钉钉协议 %hft节%$
+hft表:$hftQ.用户开关读 %hft目%$
+hft有友:$JSON存在 %hft表% %hft友%$
+如果:%hft有友%==true
+    返回 @钉钉面板错误{
+        error::用户已存在：%hft友%
+    }
+如果尾
+$hftQ.用户开关写 %hft目% %hft友% true$
+@钉钉面板响应{
+    status::ok
+}
+
+// 面板 dingtalk_user_del：从账号用户列表移除一个用户。
+[函数]用户删除
+hfr数:%接口数据%
+hfr节:$去除左右 %hfr数.section%$
+hfr友:$去除左右 %hfr数.user%$
+如果:%hfr节%==
+    返回 @钉钉面板错误{
+        error::账号不能为空
+    }
+如果尾
+如果:%hfr友%==
+    返回 @钉钉面板错误{
+        error::用户不能为空
+    }
+如果尾
+hfr节表:$配置节 %配置文件% 钉钉$
+hfr长:$JSON长度 %hfr节表%$
+hfr上:$计算 %hfr长%$
+hfr有节:false
+循环:hfri=%hfr上%
+    hfr名:$JSON解析 %hfr节表% %hfri%$
+    如果:%hfr名%==%hfr节%
+        hfr有节:true
+    如果尾
+结束
+如果:%hfr有节%!=true
+    返回 @钉钉面板错误{
+        error::账号不存在：%hfr节%
+    }
+如果尾
+hfr目:$读配置 %配置文件% %hfr节%.词库$
+如果:%hfr目%==
+    返回 @钉钉面板错误{
+        error::账号未配置词库目录
+    }
+如果尾
+hfrQ:new $钉钉协议 %hfr节%$
+hfr表:$hfrQ.用户开关读 %hfr目%$
+hfr有友:$JSON存在 %hfr表% %hfr友%$
+如果:%hfr有友%!=true
+    返回 @钉钉面板错误{
+        error::用户不存在：%hfr友%
+    }
+如果尾
+$hfrQ.用户开关删 %hfr目% %hfr友%$
+@钉钉面板响应{
+    status::ok
+}
+
+// 面板 dingtalk_user_default_set：设置新记录用户默认是否启用。
+[函数]用户默认开关
+hfm数:%接口数据%
+hfm节:$去除左右 %hfm数.section%$
+如果:%hfm节%==
+    返回 @钉钉面板错误{
+        error::账号不能为空
+    }
+如果尾
+hfm节表:$配置节 %配置文件% 钉钉$
+hfm长:$JSON长度 %hfm节表%$
+hfm上:$计算 %hfm长%$
+hfm有节:false
+循环:hfmi=%hfm上%
+    hfm名:$JSON解析 %hfm节表% %hfmi%$
+    如果:%hfm名%==%hfm节%
+        hfm有节:true
+    如果尾
+结束
+如果:%hfm有节%!=true
+    返回 @钉钉面板错误{
+        error::账号不存在：%hfm节%
+    }
+如果尾
+hfm开:false
+如果:%hfm数.enabled%==true
+    hfm开:true
+如果尾
+$写配置 %配置文件% %hfm节%.默认用户启用 %hfm开%$
+@钉钉面板响应{
+    status::ok
+}
+
+// 面板 dingtalk_qr_create：向钉钉申请扫码创建应用任务并生成二维码矩阵。
+[函数]扫码创建
+qrk体::{"source":"DING_DWS_CLAW"}
+qrk头:{"Content-Type":"application/json"}
+qrk果:$!访问POST https://oapi.dingtalk.com/app/registration/init %qrk体% %qrk头%$
+如果:%报错%!=
+    返回 @钉钉面板错误{
+        error::获取二维码失败：%报错.信息%
+    }
+如果尾
+qrk码:%qrk果.errcode%
+如果:%qrk码%!=&&%qrk码%!=0
+    qrk错文:%qrk果.errmsg%
+    如果:%qrk错文%==
+        qrk错文:钉钉扫码接口返回失败
+    如果尾
+    返回 @钉钉面板错误{
+        error::%qrk错文%
+    }
+如果尾
+qrk现:$去除左右 %qrk果.nonce%$
+如果:%qrk现%==
+    返回 @钉钉面板错误{
+        error::钉钉扫码响应缺少 nonce
+    }
+如果尾
+qrk初:@{}
+qrk初.nonce::%qrk现%
+qrk起:$!访问POST https://oapi.dingtalk.com/app/registration/begin %qrk初% %qrk头%$
+如果:%报错%!=
+    返回 @钉钉面板错误{
+        error::获取二维码失败：%报错.信息%
+    }
+如果尾
+qrk码:%qrk起.errcode%
+如果:%qrk码%!=&&%qrk码%!=0
+    qrk错文:%qrk起.errmsg%
+    如果:%qrk错文%==
+        qrk错文:钉钉扫码接口返回失败
+    如果尾
+    返回 @钉钉面板错误{
+        error::%qrk错文%
+    }
+如果尾
+qrk任:$去除左右 %qrk起.device_code%$
+qrk址:$去除左右 %qrk起.verification_uri_complete%$
+如果:%qrk任%==
+    返回 @钉钉面板错误{
+        error::钉钉扫码响应缺少 device_code
+    }
+如果尾
+如果:%qrk址%==
+    返回 @钉钉面板错误{
+        error::钉钉扫码响应缺少 verification_uri_complete
+    }
+如果尾
+qrk用:$去除左右 %qrk起.user_code%$
+qrk矩:$!二维码矩阵 %qrk址% M$
+如果:%报错%!=
+    返回 @钉钉面板错误{
+        error::生成二维码失败：%报错.信息%
+    }
+如果尾
+如果:%qrk矩%==
+    返回 @钉钉面板错误{
+        error::生成二维码失败：二维码矩阵为空
+    }
+如果尾
+qrk间隔:%qrk起.interval%
+如果:%qrk间隔%==
+    qrk间隔:3
+如果尾
+qrk间隔*:1000
+如果:%qrk间隔%<1000
+    qrk间隔:1000
+如果尾
+qrk期:%qrk起.expires_in%
+如果:%qrk期%==
+    qrk期:7200
+如果尾
+@钉钉扫码任务{
+    device_code::%qrk任%
+    user_code::%qrk用%
+    qrcode::%qrk址%
+    matrix:%qrk矩%
+    interval:%qrk间隔%
+    expires_in:%qrk期%
+}
+
+// 面板 dingtalk_qr_poll：轮询扫码创建结果，成功后返回 ClientID / ClientSecret。
+[函数]扫码轮询
+qrp数:%接口数据%
+qrp任:$去除左右 %qrp数.device_code%$
+如果:%qrp任%==
+    返回 @钉钉面板错误{
+        error::device_code 不能为空
+    }
+如果尾
+qrp体:@{}
+qrp体.device_code::%qrp任%
+qrp头:{"Content-Type":"application/json"}
+qrp果:$!访问POST https://oapi.dingtalk.com/app/registration/poll %qrp体% %qrp头%$
+如果:%报错%!=
+    返回 @钉钉面板错误{
+        error::查询扫码结果失败：%报错.信息%
+    }
+如果尾
+qrp码:%qrp果.errcode%
+如果:%qrp码%!=&&%qrp码%!=0
+    qrp错文:%qrp果.errmsg%
+    如果:%qrp错文%==
+        qrp错文:钉钉扫码接口返回失败
+    如果尾
+    返回 @钉钉面板错误{
+        error::%qrp错文%
+    }
+如果尾
+qrp状:$大写字母 %qrp果.status$
+匹配:%qrp状%
+    如果是:WAITING
+        返回 @钉钉扫码结果{
+            state::pending
+        }
+    如果是:CREATING
+        返回 @钉钉扫码结果{
+            state::pending
+        }
+    如果是:SUCCESS
+        qrp号:$去除左右 %qrp果.client_id%$
+        qrp密:%qrp果.client_secret%
+        如果:%qrp号%==||%qrp密%==
+            返回 @钉钉面板错误{
+                error::扫码成功但未返回完整钉钉应用凭证
+            }
+        如果尾
+        返回 @钉钉扫码结果{
+            state::created
+            client_id::%qrp号%
+            client_secret::%qrp密%
+        }
+    如果是:EXPIRED
+        返回 @钉钉扫码结果{
+            state::expired
+        }
+    如果是:FAIL
+        qrp错文:$去除左右 %qrp果.fail_reason%$
+        如果:%qrp错文%==
+            qrp错文:钉钉扫码创建失败
+        如果尾
+        返回 @钉钉面板错误{
+            error::%qrp错文%
+        }
+结束
+@钉钉面板错误{
+    error::钉钉扫码返回未知状态：%qrp状%
+}

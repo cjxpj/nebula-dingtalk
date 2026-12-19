@@ -1,0 +1,8 @@
+{
+  "title": "钉钉",
+  "icon": "Robot",
+  "group": "设置",
+  "parent": "对接机器人",
+  "order": 9,
+  "page": "index.html"
+}
