@@ -27,7 +27,7 @@ contentType=文本:application/json
 
 // Stream 确认：收到推送后回给网关的 ACK。
 [JSON]钉钉确认
-code=整数:200
+code=数值:200
 message=文本:OK
 headers=@钉钉确认头
 data=?
