@@ -34,14 +34,19 @@ $引入 @/数据结构$
             密:%节配.ClientSecret%
         如果尾
     如果尾
+    号:$去除左右 %号%$
+    密:$去除左右 %密%$
     体:@钉钉令牌请求{
         appKey::%号%
         appSecret::%密%
     }
     头:{"Content-Type":"application/json"}
-    果:$!访问POST https://api.dingtalk.com/v1.0/oauth2/accessToken %体% %头%$"
+    果:$!访问POST https://api.dingtalk.com/v1.0/oauth2/accessToken %体% %头%$
     如果:%报错%!=
         返回 $打印 错误：获取 access_token 失败：%报错.信息%$
+    如果尾
+    如果:!$JSON判断 %果%$
+        返回 $打印 错误：获取 access_token 失败：响应不是 JSON：%果%$
     如果尾
     令:$JSON解析 %果% accessToken$
     如果:%令%==
@@ -51,8 +56,8 @@ $引入 @/数据结构$
     如果:%秒%==
         秒:7200
     如果尾
-    $状态存 令牌::%节% %令%$
     保:[%今%+%秒%-60]
-    $状态存 令牌期::%节% %保$
+    $状态存 令牌::%节% %令%$
+    $状态存 令牌期::%节% %保%$
 如果尾
 %令%
