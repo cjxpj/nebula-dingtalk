@@ -118,7 +118,7 @@ S:$创建执行 独立$
         如果:%出%!=
             忽:$Q.回复文本 %场% %标% %出%$
         如果尾
-    结束
+    结尾
     如果:%错0%!=
         $Q.沙箱 text 执行失败：%错0.信息% %本%$
     如果尾
@@ -145,7 +145,7 @@ S:$创建执行 独立$
         条2:$JSON解析 %拉% %i%$
         i+:1
         件表+:%目%/dic/%条2%
-    结束
+    结尾
 如果尾
 长3:$JSON长度 %件表%$
 i3:0
@@ -159,11 +159,11 @@ i3:0
         如果:%出%!=
             忽:$Q.回复文本 %场% %标% %出%$
         如果尾
-    结束
+    结尾
     如果:%错%!=
         $Q.沙箱 text 执行失败：%错.信息% %本%$
     如果尾
-结束
+结尾
 // lint-disable-next-line T3-008 执行结束恢复协议对象默认沙箱
 忽:$Q.设置沙箱 false$
 记:$Q.取沙箱$
@@ -225,7 +225,7 @@ i3:0
         last_error_ms:%错时%
     }
     列+:%果%
-结束
+结尾
 @钉钉面板响应{
     instances:%列%
 }
@@ -277,7 +277,7 @@ kll组列:[]
                         enabled:%kll启%
                     }
                 如果尾
-            结束
+            结尾
         如果尾
         kll组列+:@钉钉词库分组{
             section::%kll节%
@@ -285,7 +285,7 @@ kll组列:[]
             files:%kll件列%
         }
     如果尾
-结束
+结尾
 @钉钉词库列表{
     groups:%kll组列%
 }
@@ -332,7 +332,7 @@ kgs有节:false
     如果:%kgs名%==%kgs节%
         kgs有节:true
     如果尾
-结束
+结尾
 如果:%kgs有节%!=true
     返回 @钉钉面板错误{
         error::账号不存在：%kgs节%
@@ -403,7 +403,7 @@ kds有节:false
     如果:%kds名%==%kds节%
         kds有节:true
     如果尾
-结束
+结尾
 如果:%kds有节%!=true
     返回 @钉钉面板错误{
         error::账号不存在：%kds节%
@@ -471,7 +471,7 @@ kgl段列:[]
                 enabled:%kgl启%
                 name::%kgl名%
             }
-        结束
+        结尾
         kgl默认:true
         kgl原:%kgl配.默认群启用%
         如果:%kgl原%==false
@@ -484,7 +484,7 @@ kgl段列:[]
             default_enabled:%kgl默认%
         }
     如果尾
-结束
+结尾
 @钉钉群列表{
     sections:%kgl段列%
 }
@@ -513,7 +513,7 @@ kgg有节:false
     如果:%kgg名%==%kgg节%
         kgg有节:true
     如果尾
-结束
+结尾
 如果:%kgg有节%!=true
     返回 @钉钉面板错误{
         error::账号不存在：%kgg节%
@@ -560,7 +560,7 @@ kga有节:false
     如果:%kga名%==%kga节%
         kga有节:true
     如果尾
-结束
+结尾
 如果:%kga有节%!=true
     返回 @钉钉面板错误{
         error::账号不存在：%kga节%
@@ -606,7 +606,7 @@ kgd有节:false
     如果:%kgd名%==%kgd节%
         kgd有节:true
     如果尾
-结束
+结尾
 如果:%kgd有节%!=true
     返回 @钉钉面板错误{
         error::账号不存在：%kgd节%
@@ -655,7 +655,7 @@ kdd有节:false
     如果:%kdd名%==%kdd节%
         kdd有节:true
     如果尾
-结束
+结尾
 如果:%kdd有节%!=true
     返回 @钉钉面板错误{
         error::账号不存在：%kdd节%
@@ -698,7 +698,7 @@ kgf有节:false
     如果:%kgf名%==%kgf节%
         kgf有节:true
     如果尾
-结束
+结尾
 如果:%kgf有节%!=true
     返回 @钉钉面板错误{
         error::账号不存在：%kgf节%
@@ -755,7 +755,7 @@ hfl段列:[]
                 enabled:%hfl启%
                 name::%hfl名%
             }
-        结束
+        结尾
         hfl默认:true
         hfl原:%hfl配.默认用户启用%
         如果:%hfl原%==false
@@ -768,7 +768,7 @@ hfl段列:[]
             default_enabled:%hfl默认%
         }
     如果尾
-结束
+结尾
 @钉钉用户列表{
     sections:%hfl段列%
 }
@@ -797,7 +797,7 @@ hfg有节:false
     如果:%hfg名%==%hfg节%
         hfg有节:true
     如果尾
-结束
+结尾
 如果:%hfg有节%!=true
     返回 @钉钉面板错误{
         error::账号不存在：%hfg节%
@@ -844,7 +844,7 @@ hfa有节:false
     如果:%hfa名%==%hfa节%
         hfa有节:true
     如果尾
-结束
+结尾
 如果:%hfa有节%!=true
     返回 @钉钉面板错误{
         error::账号不存在：%hfa节%
@@ -890,7 +890,7 @@ hft有节:false
     如果:%hft名%==%hft节%
         hft有节:true
     如果尾
-结束
+结尾
 如果:%hft有节%!=true
     返回 @钉钉面板错误{
         error::账号不存在：%hft节%
@@ -939,7 +939,7 @@ hfr有节:false
     如果:%hfr名%==%hfr节%
         hfr有节:true
     如果尾
-结束
+结尾
 如果:%hfr有节%!=true
     返回 @钉钉面板错误{
         error::账号不存在：%hfr节%
@@ -982,7 +982,7 @@ hfm有节:false
     如果:%hfm名%==%hfm节%
         hfm有节:true
     如果尾
-结束
+结尾
 如果:%hfm有节%!=true
     返回 @钉钉面板错误{
         error::账号不存在：%hfm节%
@@ -1149,7 +1149,7 @@ qrp状:$大写字母 %qrp果.status$
         返回 @钉钉面板错误{
             error::%qrp错文%
         }
-结束
+结尾
 @钉钉面板错误{
     error::钉钉扫码返回未知状态：%qrp状%
 }
